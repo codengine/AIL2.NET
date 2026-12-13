@@ -183,7 +183,10 @@ public sealed class SamplePlayback : IDisposable
     }
 
     /// <summary>Suspends the active block and retains its remaining logical duration.</summary>
-    /// <remarks>Has no effect unless playing. Call on the session thread.</remarks>
+    /// <remarks>
+    ///     Has no effect unless playing. Call on the session thread. A block whose end a host call's time has passed
+    ///     (<see cref="AILSession.RunAt" />) has no duration left, so it ends at the resume.
+    /// </remarks>
     public void Pause()
     {
         Check();
@@ -192,10 +195,12 @@ public sealed class SamplePlayback : IDisposable
             return;
         }
 
-        _pausedTicks = NextBoundary == long.MaxValue ? long.MaxValue : NextBoundary - _session.Time.Ticks;
+        _pausedTicks = NextBoundary == long.MaxValue
+            ? long.MaxValue
+            : Math.Max(NextBoundary - _session.Now.Ticks, 0);
         NextBoundary = long.MaxValue;
         Status = SampleStatus.Paused;
-        _output.Control(_session.Time, this, SampleOperation.Pause);
+        _output.Control(_session.Now, this, SampleOperation.Pause);
     }
 
     /// <summary>Resumes a paused block relative to the current session time.</summary>
@@ -209,8 +214,8 @@ public sealed class SamplePlayback : IDisposable
         }
 
         Status = SampleStatus.Playing;
-        NextBoundary = _pausedTicks == long.MaxValue ? long.MaxValue : checked(_session.Time.Ticks + _pausedTicks);
-        _output.Control(_session.Time, this, SampleOperation.Resume);
+        NextBoundary = _pausedTicks == long.MaxValue ? long.MaxValue : checked(_session.Now.Ticks + _pausedTicks);
+        _output.Control(_session.Now, this, SampleOperation.Resume);
     }
 
     /// <summary>Stops the active block and cancels its completion deadline.</summary>
@@ -220,7 +225,7 @@ public sealed class SamplePlayback : IDisposable
         Check();
         if (Status is SampleStatus.Playing or SampleStatus.Paused)
         {
-            _output.Control(_session.Time, this, SampleOperation.Stop);
+            _output.Control(_session.Now, this, SampleOperation.Stop);
         }
 
         Status = SampleStatus.Stopped;
@@ -274,7 +279,7 @@ public sealed class SamplePlayback : IDisposable
                 252),
             _ => new MixerLevels(left >> 6, right >> 6, 252)
         };
-        _output.SetSampleLevels(_session.Time, levels);
+        _output.SetSampleLevels(_session.Now, levels);
         return;
 
         static int Curve(int n)
@@ -378,7 +383,7 @@ public sealed class SamplePlayback : IDisposable
                     {
                         Format = ResolveFormat(bytes[2], _packing);
                         var frames = BinaryPrimitives.ReadUInt16LittleEndian(bytes) + 1;
-                        _output.BeginBlock(_session.Time, this, ReadOnlyMemory<byte>.Empty, Format, false);
+                        _output.BeginBlock(_session.Now, this, ReadOnlyMemory<byte>.Empty, Format, false);
                         Schedule(frames);
                         return;
                     }
@@ -437,7 +442,7 @@ public sealed class SamplePlayback : IDisposable
             NextBoundary = long.MaxValue;
         }
 
-        _output.BeginBlock(_session.Time, this, bytes, Format, continuation);
+        _output.BeginBlock(_session.Now, this, bytes, Format, continuation);
     }
 
     /// <summary>Retains the VOC type-eight rate and packing fields used by the original driver.</summary>
@@ -461,7 +466,7 @@ public sealed class SamplePlayback : IDisposable
         var total = ((Int128)frames * TimeSpan.TicksPerSecond * Format.RateDenominator) + _timeRemainder;
         var ticks = total / Format.RateNumerator;
         _timeRemainder = total % Format.RateNumerator;
-        NextBoundary = checked(_session.Time.Ticks + (long)ticks);
+        NextBoundary = checked(_session.Now.Ticks + (long)ticks);
     }
 
     /// <summary>Applies profile encoding restrictions and rate quantization.</summary>
@@ -518,7 +523,7 @@ public sealed class SamplePlayback : IDisposable
     {
         NextBoundary = long.MaxValue;
         Status = SampleStatus.Done;
-        _output.Control(_session.Time, this, SampleOperation.Stop);
+        _output.Control(_session.Now, this, SampleOperation.Stop);
     }
 
     /// <summary>Stops this sample and removes its handle from the session.</summary>

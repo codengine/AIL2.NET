@@ -164,7 +164,10 @@ public interface IOplOutput
 public interface IMidiOutput
 {
     /// <summary>Accepts a complete MIDI channel or SysEx message on the session thread.</summary>
-    /// <param name="time">The logical output timestamp, which can lead session time because of MT-32 pacing.</param>
+    /// <param name="time">
+    ///     The logical output timestamp, which can lead session time because of MT-32 pacing or a host call
+    ///     (<see cref="AILSession.RunAt" />).
+    /// </param>
     /// <param name="message">The borrowed message, including status and SysEx framing; copy it before retaining it.</param>
     void SendMessage(TimeSpan time, ReadOnlySpan<byte> message);
 

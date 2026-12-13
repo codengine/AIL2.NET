@@ -36,8 +36,8 @@ internal sealed class Mt32Driver(AILSession session, IMidiOutput output) : Music
     /// <inheritdoc />
     public override int CacheCapacity => 0;
 
-    /// <summary>The later of session time and the accumulated transport deadline.</summary>
-    private TimeSpan Timestamp => _outputTime > Session.Time ? _outputTime : Session.Time;
+    /// <summary>The later of the session's output time and the accumulated transport deadline.</summary>
+    private TimeSpan Timestamp => _outputTime > Session.Now ? _outputTime : Session.Now;
 
     /// <summary>Emits a complete MIDI message at the paced logical timestamp.</summary>
     /// <param name="bytes">The borrowed message bytes.</param>

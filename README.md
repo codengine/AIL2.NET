@@ -122,7 +122,9 @@ the callback. Dispose playback objects and sessions on their creating thread. Re
 `AdvanceTo` processes due sample completions, XMIDI services, then MIDI-effect services in deterministic order. XMIDI
 triggers run synchronously at their original event boundary and may stop, branch or otherwise control a sequence.
 Recursive advancement and backwards time are rejected. Music is serviced at the driver's interval, the source's 8,333 µs,
-or 2,083 µs (480 Hz) for the 1991 PC speaker driver. The sound-effect helper runs every 10 ms.
+or 2,083 µs (480 Hz) for the 1991 PC speaker driver. The sound-effect helper runs every 10 ms. A host that services the
+session only at its own timer's ticks runs each request between them through `RunAt` at the request's time: its output
+carries that time, and the services due by then wait for the next `AdvanceTo`.
 
 The sample consumer declares format support. Uncompressed PCM completes automatically on the session timeline.
 Compressed bytes are forwarded unchanged only to a capable consumer; that consumer advances the session to its

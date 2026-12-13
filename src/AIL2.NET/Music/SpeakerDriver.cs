@@ -67,13 +67,13 @@ internal sealed class SpeakerDriver(AILSession session, DriverRevision revision,
     /// <inheritdoc />
     public override void Initialize()
     {
-        _output.SetGate(Session.Time, false);
+        _output.SetGate(Session.Now, false);
     }
 
     /// <inheritdoc />
     public override void Shutdown()
     {
-        _output.SetGate(Session.Time, false);
+        _output.SetGate(Session.Now, false);
     }
 
     /// <inheritdoc />
@@ -274,7 +274,7 @@ internal sealed class SpeakerDriver(AILSession session, DriverRevision revision,
             return;
         }
 
-        _output.SetGate(Session.Time, false);
+        _output.SetGate(Session.Now, false);
         _channels[slot.Channel].Voices--;
         _owner = -1;
         slot.Voiced = false;
@@ -369,19 +369,19 @@ internal sealed class SpeakerDriver(AILSession session, DriverRevision revision,
         var note = Note(slot.Key);
         if (_revision == DriverRevision.Ail1991)
         {
-            _output.SetDivisor(Session.Time, Semitone(note, pitch));
+            _output.SetDivisor(Session.Now, Semitone(note, pitch));
         }
         else
         {
             var divisor = Interpolate(note, pitch + slot.Modulation);
             if (divisor != _lastDivisor)
             {
-                _output.SetDivisor(Session.Time, divisor);
+                _output.SetDivisor(Session.Now, divisor);
                 _lastDivisor = divisor;
             }
         }
 
-        _output.SetGate(Session.Time, true);
+        _output.SetGate(Session.Now, true);
     }
 
     /// <summary>Maps a key to its table note, folding by octaves into 0 through 95 exactly as SPKR.INC does.</summary>

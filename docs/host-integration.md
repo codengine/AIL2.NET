@@ -36,6 +36,7 @@ using var speaker = new AILSession(startrek, speakerOutput: hostSpeakerSink);
 | `ISampleOutput` | Accept read-only blocks owned by the session, along with their PCM layout, rate, continuation state, and controls. Advertise only supported encodings. |
 | Compressed completion | Decode externally, advance the session to logical completion, then call `CompleteBlock` on the owning thread. |
 | `AdvanceTo` | Supply monotonically increasing logical time from the host's audio/timing service. |
+| `RunAt` | Wrap a request that arrives between the host's service ticks, at its own logical time, so its output carries that time without the services due by then running first. |
 | Player commands | Queue to the session's owning worker; retrieve detached snapshots for the UI. |
 
 A host may have multiple music interpreters using the same synthesizer. Select the interpreter independently from its output hardware. A Miles adapter should expose its own audio path, resolve device/chip choices into `MusicConfiguration`, and request sampled and MIDI capabilities independently.
@@ -92,6 +93,8 @@ MIDI channels in the managed sequence API are zero-based, from 0 through 15. The
 Loaders copy their input. Sequences keep their tracks, samples keep their resources, and disposing a session disposes its handles. The session does not dispose sinks supplied by the caller. MIDI spans are valid only during the callback; copy them if they must be retained. Sample block memory may be kept but must remain read-only. A directly constructed `VocBlock` keeps the caller's memory, so the caller must not modify it.
 
 At a shared logical deadline, sample completion precedes sequence service in slot order, followed by driver service and MIDI-effect service. Trigger callbacks occur synchronously during event processing and can change sequence controls. Recursive `AdvanceTo`, backward time and access from another thread are rejected. Sink and trigger exceptions propagate; do not assume a failed advance rolls back already emitted output.
+
+A host that runs services only at its own timer's ticks, as the original drivers' timer interrupt did, wraps each request between ticks in `RunAt` with the request's logical time. The request's output is stamped at that time, its MT-32 waits start there, and the sample blocks, pause remainders and MIDI-effect grid it starts count from it. `Time` does not move; services due by then run at the next `AdvanceTo`, stamped at their own deadlines, so their stamps can lie before the request's, and they serve what the request started. A call from inside an advance or another call, and an advance inside a call, are rejected.
 
 ## Samples and external MIDI
 

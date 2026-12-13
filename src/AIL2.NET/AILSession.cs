@@ -16,6 +16,9 @@ public sealed class AILSession : IDisposable
     /// <summary>Lifetime and recursive-advancement guards.</summary>
     private bool _disposed, _advancing;
 
+    /// <summary>The time of the host call that <see cref="RunAt" /> runs, or null outside one.</summary>
+    private TimeSpan? _callTime;
+
     /// <summary>Next music and effect deadlines in TimeSpan ticks; the first music deadline is one driver interval.</summary>
     private long _nextMusic, _nextEffects = 100_000;
 
@@ -71,6 +74,12 @@ public sealed class AILSession : IDisposable
 
     /// <summary>Gets the logical time, initially zero and advanced only by AdvanceTo.</summary>
     public TimeSpan Time { get; private set; }
+
+    /// <summary>
+    ///     Gets the time output is stamped at and schedules count from: a service's deadline inside <see cref="AdvanceTo" />,
+    ///     the call's time inside <see cref="RunAt" />, and <see cref="Time" /> otherwise.
+    /// </summary>
+    internal TimeSpan Now => _callTime ?? Time;
 
     /// <summary>Gets or sets the bank used by XmidiSequence.PrepareTimbres.</summary>
     /// <remarks>
@@ -260,7 +269,9 @@ public sealed class AILSession : IDisposable
     ///     effects. Output and trigger callbacks run synchronously; their exceptions propagate.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">time precedes the current session time.</exception>
-    /// <exception cref="InvalidOperationException">The call is recursive or comes from another thread.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The call is recursive, comes from inside a host call (<see cref="RunAt" />) or comes from another thread.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="InvalidDataException">An active resource encounters malformed playback data or a zero-time cycle.</exception>
     /// <exception cref="NotSupportedException">A sample block requires an unsupported profile or output format.</exception>
@@ -272,6 +283,11 @@ public sealed class AILSession : IDisposable
         if (_advancing)
         {
             throw new InvalidOperationException("Recursive session advancement is not supported.");
+        }
+
+        if (_callTime is not null)
+        {
+            throw new InvalidOperationException("The session cannot advance inside a host call.");
         }
 
         _advancing = true;
@@ -326,6 +342,55 @@ public sealed class AILSession : IDisposable
         finally
         {
             _advancing = false;
+        }
+    }
+
+    /// <summary>
+    ///     Runs a call that the host makes at a logical time past <see cref="Time" /> without first running the services
+    ///     due by then.
+    /// </summary>
+    /// <param name="time">The logical time of the call, at or after <see cref="Time" />.</param>
+    /// <param name="call">The session operations the call makes, such as starting a sequence or installing a timbre.</param>
+    /// <remarks>
+    ///     For a host that runs services only at its own timer's ticks and lets requests arrive between them, as the original
+    ///     drivers took API calls between timer interrupts. During the call, every output is stamped no earlier than
+    ///     <paramref name="time" />, an MT-32 wait starts no earlier than it, and a sample block, a pause's remainder and
+    ///     the MIDI-effect service count from it. <see cref="Time" /> stays where it is, and services due at or before
+    ///     <paramref name="time" /> run at the next <see cref="AdvanceTo" />, stamped at their own deadlines, which can lie
+    ///     before this call's stamps. They serve what the call started too, as the next timer interrupt served a request
+    ///     the original driver took between two, and a running MIDI-effect grid keeps its deadline. MT-32 pacing a call
+    ///     starts carries into later calls and services, as it does from a service.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="call" /> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="time" /> precedes <see cref="Time" />.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The call comes from inside <see cref="AdvanceTo" /> or another call, the call advances the session, or it comes
+    ///     from another thread.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    public void RunAt(TimeSpan time, Action call)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(call);
+        ArgumentOutOfRangeException.ThrowIfLessThan(time, Time);
+        if (_advancing)
+        {
+            throw new InvalidOperationException("A host call cannot run inside a session advance.");
+        }
+
+        if (_callTime is not null)
+        {
+            throw new InvalidOperationException("A host call cannot run inside another one.");
+        }
+
+        _callTime = time;
+        try
+        {
+            call();
+        }
+        finally
+        {
+            _callTime = null;
         }
     }
 
@@ -656,11 +721,13 @@ public sealed class AILSession : IDisposable
             throw new InvalidOperationException("No channel available for MIDI effect.");
         }
 
+        // A running grid keeps its deadline, also one a host call's time has passed (RunAt).
+        var gridIdle = _effects.Count == 0;
         var effect = new MidiEffect(this, channel, duration);
         _effects.Add(effect);
-        if (_nextEffects <= Time.Ticks)
+        if (gridIdle && _nextEffects <= Now.Ticks)
         {
-            _nextEffects = ((Time.Ticks / 100_000) + 1) * 100_000;
+            _nextEffects = ((Now.Ticks / 100_000) + 1) * 100_000;
         }
 
         effect.Start(program, note, volume, pan);

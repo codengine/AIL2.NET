@@ -94,12 +94,12 @@ internal sealed class FmDriver : MusicDriver
 
         if (_dual && chip < 0)
         {
-            _output.WriteRegister(Session.Time, 0, (ushort)register, (byte)value);
-            _output.WriteRegister(Session.Time, 1, (ushort)register, (byte)value);
+            _output.WriteRegister(Session.Now, 0, (ushort)register, (byte)value);
+            _output.WriteRegister(Session.Now, 1, (ushort)register, (byte)value);
         }
         else
         {
-            _output.WriteRegister(Session.Time, chip < 0 ? 0 : chip, (ushort)register, (byte)value);
+            _output.WriteRegister(Session.Now, chip < 0 ? 0 : chip, (ushort)register, (byte)value);
         }
     }
 
