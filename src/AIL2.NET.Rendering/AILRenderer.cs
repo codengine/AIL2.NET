@@ -47,7 +47,7 @@ public sealed class AILRenderer : IOplOutput, ISampleOutput, IMidiOutput, IDispo
     /// <summary>Occurs synchronously for each complete MIDI message. The message array is a copy.</summary>
     public event Action<TimeSpan, byte[]>? MidiMessage;
 
-    /// <summary>Occurs synchronously with the logical start and duration of each MT-32 pacing request.</summary>
+    /// <summary>Occurs synchronously with the logical start and duration of each MT-32 wait.</summary>
     public event Action<TimeSpan, TimeSpan>? MidiDelay;
 
     /// <summary>Gets or sets the final linear output gain. Render requires a finite value from zero through one.</summary>
@@ -303,10 +303,12 @@ public sealed class AILRenderer : IOplOutput, ISampleOutput, IMidiOutput, IDispo
     }
 
     /// <inheritdoc />
-    public void Delay(TimeSpan time, TimeSpan duration)
+    /// <remarks>The MIDI observer ends the wait where there is one; otherwise it ends after the nominal units.</remarks>
+    public TimeSpan Wait(TimeSpan time, int units)
     {
-        _midiObserver?.Delay(time, duration);
-        MidiDelay?.Invoke(time, duration);
+        var end = _midiObserver?.Wait(time, units) ?? time + (IMidiOutput.NominalUnit * units);
+        MidiDelay?.Invoke(time, end - time);
+        return end;
     }
 
     /// <summary>Disposes the renderer's session and releases retained sample data.</summary>

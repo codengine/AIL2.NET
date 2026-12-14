@@ -10,7 +10,7 @@ namespace AIL2.Parity;
 /// <param name="A">The first kind-specific integer: chip, encoding, operation, left gain, divisor or gate state.</param>
 /// <param name="B">The second integer: register, channel count or right gain.</param>
 /// <param name="C">The third integer: register value, continuation flag or gain denominator.</param>
-/// <param name="Payload">Hexadecimal MIDI, decimal delay ticks, or sample rate/length/hash data.</param>
+/// <param name="Payload">Hexadecimal MIDI, a decimal MT-32 wait's unit count, or sample rate/length/hash data.</param>
 public sealed record TraceEvent(long Ticks, string Kind, int A = 0, int B = 0, int C = 0, string? Payload = null);
 
 /// <summary>Captures Miles output. No synthesizer correctness checks exist in this harness.</summary>
@@ -44,9 +44,11 @@ public sealed class Trace : IOplOutput, IMidiOutput, ISpeakerOutput, ISampleOutp
     }
 
     /// <inheritdoc />
-    public void Delay(TimeSpan time, TimeSpan duration)
+    /// <remarks>The wait ends after the nominal units.</remarks>
+    public TimeSpan Wait(TimeSpan time, int units)
     {
-        Events.Add(new TraceEvent(time.Ticks, "delay", Payload: duration.Ticks.ToString(CultureInfo.InvariantCulture)));
+        Events.Add(new TraceEvent(time.Ticks, "delay", Payload: units.ToString(CultureInfo.InvariantCulture)));
+        return time + (IMidiOutput.NominalUnit * units);
     }
 
     /// <inheritdoc />

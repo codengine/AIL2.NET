@@ -171,11 +171,24 @@ public interface IMidiOutput
     /// <param name="message">The borrowed message, including status and SysEx framing; copy it before retaining it.</param>
     void SendMessage(TimeSpan time, ReadOnlySpan<byte> message);
 
-    /// <summary>Records a logical transport delay requested by the MT-32 driver.</summary>
-    /// <param name="time">The logical start of the delay.</param>
-    /// <param name="duration">The requested delay duration.</param>
-    /// <remarks>The host schedules physical transport. This callback must not advance the session recursively.</remarks>
-    void Delay(TimeSpan time, TimeSpan duration);
+    /// <summary>
+    ///     Gets the length the MT-32 driver names as a wait unit's minimum, 14 ms, which a host that does not time the
+    ///     units itself gives each of them.
+    /// </summary>
+    static TimeSpan NominalUnit { get; } = TimeSpan.FromMilliseconds(14);
+
+    /// <summary>Ends a wait the MT-32 driver makes after a SysEx message, so the device can take it.</summary>
+    /// <param name="time">The logical start of the wait.</param>
+    /// <param name="units">The positive number of units the driver waits.</param>
+    /// <returns>The logical time the wait ends at, at or after <paramref name="time" />.</returns>
+    /// <remarks>
+    ///     The host decides how long the units last. The original driver timed each unit by the display: it waited until
+    ///     a vertical retrace started and then until it ended, so the wait ended where the <paramref name="units" />th
+    ///     retrace after <paramref name="time" /> ended, and the first unit could be partial. The driver stamps its later
+    ///     messages at the returned time. The host schedules physical transport. This callback must not advance the
+    ///     session recursively.
+    /// </remarks>
+    TimeSpan Wait(TimeSpan time, int units);
 }
 
 /// <summary>Receives the PC speaker driver's timer and speaker-gate writes in order.</summary>

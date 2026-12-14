@@ -30,7 +30,7 @@ internal sealed class Mt32Driver(AILSession session, IMidiOutput output) : Music
     /// <summary>The original event-age counter used for timbre replacement.</summary>
     private uint _noteEvent;
 
-    /// <summary>The earliest output time after previously requested MT-32 pacing delays.</summary>
+    /// <summary>Where the host ended the latest wait; no message goes out before it.</summary>
     private TimeSpan _outputTime;
 
     /// <inheritdoc />
@@ -46,8 +46,9 @@ internal sealed class Mt32Driver(AILSession session, IMidiOutput output) : Music
         output.SendMessage(Timestamp, bytes);
     }
 
-    /// <summary>Converts the original pacing units to logical delay requests.</summary>
-    /// <param name="units">The number of nominal 14 ms wait units.</param>
+    /// <summary>Has the host end a wait after a SysEx message; later messages go out at its end.</summary>
+    /// <param name="units">The wait's units, as the original driver passed them.</param>
+    /// <exception cref="InvalidOperationException">The host ended the wait before its start.</exception>
     internal void Wait(int units)
     {
         if (units == 0)
@@ -56,9 +57,13 @@ internal sealed class Mt32Driver(AILSession session, IMidiOutput output) : Music
         }
 
         var at = Timestamp;
-        var duration = TimeSpan.FromMilliseconds(units * 14);
-        output.Delay(at, duration);
-        _outputTime = at + duration;
+        var end = output.Wait(at, units);
+        if (end < at)
+        {
+            throw new InvalidOperationException($"The MIDI output ended a wait of {units} units at {end}, before its start at {at}.");
+        }
+
+        _outputTime = end;
     }
 
     /// <summary>Resets the MT-32 and restores the original channel assignments.</summary>

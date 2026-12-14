@@ -8,7 +8,7 @@ namespace AIL2.Parity;
 ///     the comparison trace in guest order.
 /// </summary>
 /// <param name="profile">The driver profile whose port layout and transport replies apply.</param>
-/// <param name="trace">The trace receiving register writes, MIDI messages, speaker writes and transport delays.</param>
+/// <param name="trace">The trace receiving register writes, MIDI messages, speaker writes and MT-32 waits.</param>
 internal sealed class MusicBoundary(MusicProfile profile, Trace trace)
 {
     /// <summary>The last address selected on each guest OPL address port.</summary>
@@ -29,8 +29,11 @@ internal sealed class MusicBoundary(MusicProfile profile, Trace trace)
     /// <summary>The alternating retrace response used only for original MT-32 wait loops.</summary>
     private bool _retrace;
 
-    /// <summary>Pending wait ticks and the paced MIDI output timestamp.</summary>
-    private long _pendingDelay, _outputTicks;
+    /// <summary>The wait units the driver has counted since the last flush, one per retrace it saw end.</summary>
+    private int _pendingUnits;
+
+    /// <summary>The paced MIDI output timestamp.</summary>
+    private long _outputTicks;
 
     /// <summary>Gets or sets the logical timestamp assigned by the comparison schedule.</summary>
     public TimeSpan Time { get; set; }
@@ -52,7 +55,7 @@ internal sealed class MusicBoundary(MusicProfile profile, Trace trace)
             _retrace = !_retrace;
             if (!_retrace)
             {
-                _pendingDelay += 140_000;
+                _pendingUnits++;
             }
 
             return _retrace ? 8u : 0u;
@@ -95,18 +98,16 @@ internal sealed class MusicBoundary(MusicProfile profile, Trace trace)
         return (profile.IsDualOpl2() ? bank : 0, profile.IsOpl3() ? bank : 0, (port & 1) != 0);
     }
 
-    /// <summary>Emits accumulated original MT-32 waits as one logical delay boundary.</summary>
+    /// <summary>Emits accumulated original MT-32 waits as one wait, which the trace ends.</summary>
     public void FlushDelay()
     {
-        if (_pendingDelay == 0)
+        if (_pendingUnits == 0)
         {
             return;
         }
 
-        _outputTicks = Math.Max(_outputTicks, Time.Ticks);
-        trace.Delay(TimeSpan.FromTicks(_outputTicks), TimeSpan.FromTicks(_pendingDelay));
-        _outputTicks += _pendingDelay;
-        _pendingDelay = 0;
+        _outputTicks = trace.Wait(TimeSpan.FromTicks(Math.Max(_outputTicks, Time.Ticks)), _pendingUnits).Ticks;
+        _pendingUnits = 0;
     }
 
     /// <summary>Captures original OPL, MIDI and speaker output and permits only documented transport commands.</summary>

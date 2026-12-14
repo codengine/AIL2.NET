@@ -562,9 +562,12 @@ public sealed class PlaybackWorker : IAsyncDisposable
         }
 
         /// <inheritdoc />
-        public void Delay(TimeSpan time, TimeSpan duration)
+        /// <remarks>The wait ends after the nominal units.</remarks>
+        public TimeSpan Wait(TimeSpan time, int units)
         {
+            var duration = IMidiOutput.NominalUnit * units;
             Add(new MidiRecord(time.Ticks, "delay", duration.Ticks.ToString(CultureInfo.InvariantCulture)));
+            return time + duration;
         }
 
         /// <summary>Clears entries when the renderer and its initialization state are replaced.</summary>
